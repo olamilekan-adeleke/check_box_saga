@@ -44,6 +44,12 @@
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
-	<true/>
+  <true/>
+  <key>NSPhotoLibraryUsageDescription</key>
+  <string>Photo Library</string>
+  <key>NSCameraUsageDescription</key>
+  <string>Camera</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Microphone</string>
 </dict>
 </plist>
