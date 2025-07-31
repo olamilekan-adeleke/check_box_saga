@@ -1,7 +1,8 @@
+import 'package:check_box_saga/image_processor.dart';
 import 'package:flutter/material.dart';
 
 class CheckboxGridPainter extends CustomPainter {
-  final List<List<int>> brightnessMatrix;
+  final BrightnessMatrix brightnessMatrix;
   final double cellSize;
   final int row;
   final int column;
@@ -15,15 +16,7 @@ class CheckboxGridPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    debugPrint('brightnessMatrix.isEmpty: ${brightnessMatrix.isEmpty}');
     if (brightnessMatrix.isEmpty) return;
-
-    // final paint_ = Paint()
-    //   ..color = Colors.blue.withValues(alpha: 0.2)
-    //   ..style = PaintingStyle.fill;
-    //
-    // final box = Offset.zero & size;
-    // canvas.drawRect(box, paint_);
 
     final paint = Paint()
       ..color = Colors.grey
@@ -39,39 +32,66 @@ class CheckboxGridPainter extends CustomPainter {
     for (int column = 0; column < testCol; column++) {
       for (int row = 0; row < testRow; row++) {
         final rect = Rect.fromLTWH(
-          // (size.width - cellRowSize) / 2 + (i * cellSize),
-          // (size.height - cellColSize) / 2 + (t * cellSize),
-          0 + (row * cellSize),
-          0 + (column * cellSize),
+          (size.width - cellRowSize) / 2 + (row * cellSize),
+          (size.height - cellColSize) / 2 + (column * cellSize),
           cellSize,
           cellSize,
         );
 
-        final innerRect = rect.deflate((cellSize / 2) * 0.3);
+        final innerRect = rect.deflate((cellSize / 2) * 0.2);
 
         canvas.drawRRect(
-          RRect.fromRectAndRadius(rect, Radius.circular(4)),
+          RRect.fromRectAndRadius(rect, Radius.circular(cellSize < 20 ? 2 : 4)),
           paint,
         );
 
+        Color? backgroundColor;
         bool check = false;
+
         if (column < brightnessMatrix.length &&
             row < brightnessMatrix[column].length) {
-          check = brightnessMatrix[column][row] != 255;
-          // debugPrint(brightnessMatrix[column][row].toString());
+          check = ![16777215, 255].contains(brightnessMatrix[column][row]);
+
+          backgroundColor = Color(brightnessMatrix[column][row]);
+          final b = ThemeData.estimateBrightnessForColor(
+            backgroundColor,
+          );
+          backgroundColor =
+              b == Brightness.dark ? Colors.blue : Colors.transparent;
+          // check = b == Brightness.dark ? true : false;
         }
 
         final paint_ = Paint()
-          ..color = !check ? Colors.blue : Colors.transparent
-          // ..color = Colors.transparent
+          ..color = backgroundColor ?? Colors.transparent
           ..style = PaintingStyle.fill;
 
         canvas.drawRRect(
           RRect.fromRectAndRadius(innerRect, Radius.circular(4)),
           paint_,
         );
+
+        if (check) {
+          final checkPaint = Paint()
+            ..color = Colors.white
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.0
+            ..strokeCap = StrokeCap.round;
+
+          final center = innerRect.center;
+          final checkSize = innerRect.width * 0.4;
+
+          final checkPath = Path()
+            ..moveTo(center.dx - checkSize * 0.3, center.dy)
+            ..lineTo(center.dx - checkSize * 0.1, center.dy + checkSize * 0.2)
+            ..lineTo(center.dx + checkSize * 0.3, center.dy - checkSize * 0.2);
+
+          canvas.drawPath(checkPath, checkPaint);
+        }
       }
     }
+
+    debugPrint(
+        'size = ${brightnessMatrix.length * brightnessMatrix.first.length}');
   }
 
   // void
