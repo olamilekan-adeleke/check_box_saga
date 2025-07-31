@@ -14,69 +14,71 @@ class CheckboxGridPainter extends CustomPainter {
     required this.column,
   });
 
+  static final _strokePaint = Paint()
+    ..color = Colors.grey
+    ..strokeWidth = 0.5
+    ..style = PaintingStyle.stroke;
+
+  static final _fillPaint = Paint()..style = PaintingStyle.fill;
+
+  static final _checkPaint = Paint()
+    ..color = Colors.white
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.0
+    ..strokeCap = StrokeCap.round;
+
   @override
   void paint(Canvas canvas, Size size) {
     if (brightnessMatrix.isEmpty) return;
 
-    final paint = Paint()
-      ..color = Colors.grey
-      ..strokeWidth = 0.5
-      ..style = PaintingStyle.stroke;
-
     final testCol = brightnessMatrix.length; // ~/ 2.6;
     final testRow = brightnessMatrix.first.length; // ~/ 2;
-
     final cellColSize = testCol * cellSize;
     final cellRowSize = testRow * cellSize;
 
+    final offsetX = (size.width - cellRowSize) / 2;
+    final offsetY = (size.height - cellColSize) / 2;
+    final deflateSize = (cellSize / 2) * 0.2;
+    final cornerRadius = cellSize < 20 ? 2.0 : 4.0;
+    final innerCornerRadius = 4.0;
+
+    final List<RRect> strokeRects = [];
+    final List<RRect> blueRects = [];
+    final List<Path> checkPaths = [];
+
     for (int column = 0; column < testCol; column++) {
       for (int row = 0; row < testRow; row++) {
-        final rect = Rect.fromLTWH(
-          (size.width - cellRowSize) / 2 + (row * cellSize),
-          (size.height - cellColSize) / 2 + (column * cellSize),
-          cellSize,
-          cellSize,
+        final x = offsetX + (row * cellSize);
+        final y = offsetY + (column * cellSize);
+
+        final rect = Rect.fromLTWH(x, y, cellSize, cellSize);
+        final innerRect = rect.deflate(deflateSize);
+
+        strokeRects.add(
+          RRect.fromRectAndRadius(rect, Radius.circular(cornerRadius)),
         );
 
-        final innerRect = rect.deflate((cellSize / 2) * 0.2);
-
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(rect, Radius.circular(cellSize < 20 ? 2 : 4)),
-          paint,
-        );
-
-        Color? backgroundColor;
         bool check = false;
+        bool shouldBeBlue = false;
 
         if (column < brightnessMatrix.length &&
             row < brightnessMatrix[column].length) {
-          check = ![16777215, 255].contains(brightnessMatrix[column][row]);
+          final matrixValue = brightnessMatrix[column][row];
+          check = ![16777215, 255].contains(matrixValue);
 
-          backgroundColor = Color(brightnessMatrix[column][row]);
-          final b = ThemeData.estimateBrightnessForColor(
-            backgroundColor,
-          );
-          backgroundColor =
-              b == Brightness.dark ? Colors.blue : Colors.transparent;
-          // check = b == Brightness.dark ? true : false;
+          final backgroundColor = Color(matrixValue);
+          final b = ThemeData.estimateBrightnessForColor(backgroundColor);
+          shouldBeBlue = b == Brightness.dark;
         }
 
-        final paint_ = Paint()
-          ..color = backgroundColor ?? Colors.transparent
-          ..style = PaintingStyle.fill;
-
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(innerRect, Radius.circular(4)),
-          paint_,
-        );
+        if (shouldBeBlue) {
+          blueRects.add(RRect.fromRectAndRadius(
+            innerRect,
+            Radius.circular(innerCornerRadius),
+          ));
+        }
 
         if (check) {
-          final checkPaint = Paint()
-            ..color = Colors.white
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.0
-            ..strokeCap = StrokeCap.round;
-
           final center = innerRect.center;
           final checkSize = innerRect.width * 0.4;
 
@@ -85,19 +87,32 @@ class CheckboxGridPainter extends CustomPainter {
             ..lineTo(center.dx - checkSize * 0.1, center.dy + checkSize * 0.2)
             ..lineTo(center.dx + checkSize * 0.3, center.dy - checkSize * 0.2);
 
-          canvas.drawPath(checkPath, checkPaint);
+          checkPaths.add(checkPath);
         }
       }
     }
 
-    debugPrint(
-        'size = ${brightnessMatrix.length * brightnessMatrix.first.length}');
-  }
+    for (final strokeRect in strokeRects) {
+      canvas.drawRRect(strokeRect, _strokePaint);
+    }
 
-  // void
+    if (blueRects.isNotEmpty) {
+      _fillPaint.color = Colors.blue;
+      for (final blueRect in blueRects) {
+        canvas.drawRRect(blueRect, _fillPaint);
+      }
+    }
+
+    for (final checkPath in checkPaths) {
+      canvas.drawPath(checkPath, _checkPaint);
+    }
+  }
 
   @override
   bool shouldRepaint(covariant CheckboxGridPainter oldDelegate) {
-    return true;
+    return brightnessMatrix != oldDelegate.brightnessMatrix ||
+        cellSize != oldDelegate.cellSize ||
+        row != oldDelegate.row ||
+        column != oldDelegate.column;
   }
 }
