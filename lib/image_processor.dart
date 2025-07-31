@@ -1,11 +1,16 @@
-import 'dart:io';
+import 'dart:ui';
 import 'package:flutter/foundation.dart';
+import 'package:get_thumbnail_video/index.dart';
+import 'package:get_thumbnail_video/video_thumbnail.dart';
 import 'package:image/image.dart' as img;
+
+typedef BrightnessMatrix = List<List<int>>;
+typedef Frames = List<Uint8List>;
 
 final class ImageProcessor {
   const ImageProcessor();
 
-  Future<List<List<int>>> getBrightnessMatrixByte(
+  static Future<BrightnessMatrix> getBrightnessMatrixByte(
     Uint8List imageByte, {
     required int maxWidth,
     required int maxHeight,
@@ -41,19 +46,7 @@ final class ImageProcessor {
     int width = image.width;
     int height = image.height;
 
-    if (kDebugMode) {
-      // print('Original: ${image.width}x${image.height}');
-      // print('Max grid: ${maxWidth}x$maxHeight');
-      // print('Target: ${targetWidth}x$targetHeight');
-      // print('Aspect ratio: $aspectRatio');
-      //
-      // print('Image dimensions: ${width}x$height');
-      // print('Image format: ${image.format}');
-      // print('Bytes per pixel: ${image.format}');
-      // print('Total pixels: ${width * height}');
-    }
-
-    List<List<int>> brightnessMatrix = List.generate(
+    BrightnessMatrix brightnessMatrix = List.generate(
       height,
       (row) => List.generate(width, (col) => 0),
     );
@@ -73,77 +66,55 @@ final class ImageProcessor {
     return brightnessMatrix;
   }
 
-  Future<List<List<int>>> getBrightnessMatrix(
-    File imageFile, {
-    required int maxWidth,
-    required int maxHeight,
-  }) async {
-    Uint8List bytes = imageFile.readAsBytesSync().buffer.asUint8List();
-    img.Image? image = img.decodeImage(bytes);
+  static Future<Frames> extractFrames(
+    String video,
+    int numFrames,
+    Size size,
+    ValueChanged<int> frameCounts,
+  ) async {
+    final Frames frameFiles = [];
 
-    if (image == null) throw Exception('Failed to decode image');
+    try {
+      for (int i = 0; i < numFrames; i++) {
+        int timeMs = (i * 1000 / 30).round();
 
-    double aspectRatio = image.width / image.height;
-    int targetWidth, targetHeight;
+        final start = DateTime.now();
+        final thumbnailData = await VideoThumbnail.thumbnailData(
+          video: video,
+          imageFormat: ImageFormat.PNG,
+          maxWidth: size.width.toInt(),
+          maxHeight: size.height.toInt(),
+          timeMs: timeMs,
+          quality: 30,
+        );
 
-    if (aspectRatio > 1) {
-      // Landscape: fit to width
-      targetWidth = maxWidth;
-      targetHeight = (maxWidth / aspectRatio).round();
-      if (targetHeight > maxHeight) {
-        targetHeight = maxHeight;
-        targetWidth = (maxHeight * aspectRatio).round();
+        frameFiles.add(thumbnailData);
+        final extractTime = DateTime.now().difference(start).inMilliseconds;
+        frameCounts.call(1);
+        debugPrint(
+          'Extracted frame ${i + 1} in ${extractTime}ms | time ${timeMs}ms',
+        );
       }
-    } else {
-      // Portrait: fit to height
-      targetHeight = maxHeight;
-      targetWidth = (maxHeight * aspectRatio).round();
-      if (targetWidth > maxWidth) {
-        targetWidth = maxWidth;
-        targetHeight = (maxWidth / aspectRatio).round();
-      }
+    } catch (e) {
+      debugPrint('Error extracting video frames: $e');
+    }
+    return frameFiles;
+  }
+
+  static Future<List<BrightnessMatrix>> processFrames(
+    Frames frames,
+    Size size,
+  ) async {
+    List<BrightnessMatrix> matrices = [];
+    for (var frame in frames) {
+      final matrix = await getBrightnessMatrixByte(
+        frame,
+        maxWidth: size.width.toInt(),
+        maxHeight: size.height.toInt(),
+      );
+      matrices.add(matrix);
     }
 
-    image = img.copyResize(image, width: targetWidth, height: targetHeight);
-
-    int width = image.width;
-    int height = image.height;
-
-    if (kDebugMode) {
-      print('Original: ${image.width}x${image.height}');
-      print('Max grid: ${maxWidth}x$maxHeight');
-      print('Target: ${targetWidth}x$targetHeight');
-      print('Aspect ratio: $aspectRatio');
-
-      print('Image dimensions: ${width}x$height');
-      print('Image format: ${image.format}');
-      print('Bytes per pixel: ${image.format}');
-      print('Total pixels: ${width * height}');
-    }
-
-    List<List<int>> brightnessMatrix = List.generate(
-      height,
-      (row) => List.generate(width, (col) => 0),
-    );
-
-    for (int y = 0; y < height; y++) {
-      for (int x = 0; x < width; x++) {
-        img.Pixel pixel = image.getPixel(x, y);
-        final int r = pixel.r.toInt();
-        final int g = pixel.g.toInt();
-        final int b = pixel.b.toInt();
-
-        int hexValue = (r << 16) | (g << 8) | b;
-        brightnessMatrix[y][x] = hexValue;
-      }
-    }
-
-    if (kDebugMode) {
-      print('Brightness matrix created successfully');
-      print(
-          'Matrix dimensions: ${brightnessMatrix.length}x${brightnessMatrix[0].length}');
-    }
-
-    return brightnessMatrix;
+    return matrices;
   }
 }
