@@ -78,7 +78,6 @@ final class ImageProcessor {
       for (int i = 0; i < numFrames; i++) {
         int timeMs = (i * 1000 / 30).round();
 
-        final start = DateTime.now();
         final thumbnailData = await VideoThumbnail.thumbnailData(
           video: video,
           imageFormat: ImageFormat.PNG,
@@ -89,11 +88,8 @@ final class ImageProcessor {
         );
 
         frameFiles.add(thumbnailData);
-        final extractTime = DateTime.now().difference(start).inMilliseconds;
         frameCounts.call(1);
-        debugPrint(
-          'Extracted frame ${i + 1} in ${extractTime}ms | time ${timeMs}ms',
-        );
+        debugPrint('Extracted frame ${i + 1} | time ${timeMs}ms');
       }
     } catch (e) {
       debugPrint('Error extracting video frames: $e');

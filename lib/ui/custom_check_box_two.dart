@@ -4,14 +4,10 @@ import 'package:flutter/material.dart';
 class CheckboxGridPainter extends CustomPainter {
   final BrightnessMatrix brightnessMatrix;
   final double cellSize;
-  final int row;
-  final int column;
 
   CheckboxGridPainter({
     required this.brightnessMatrix,
     required this.cellSize,
-    required this.row,
-    required this.column,
   });
 
   static final _strokePaint = Paint()
@@ -111,8 +107,6 @@ class CheckboxGridPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant CheckboxGridPainter oldDelegate) {
     return brightnessMatrix != oldDelegate.brightnessMatrix ||
-        cellSize != oldDelegate.cellSize ||
-        row != oldDelegate.row ||
-        column != oldDelegate.column;
+        cellSize != oldDelegate.cellSize;
   }
 }

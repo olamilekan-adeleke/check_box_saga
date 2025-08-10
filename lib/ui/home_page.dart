@@ -1,14 +1,14 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:check_box_saga/file_picker.dart';
 import 'package:check_box_saga/image_processor.dart';
 import 'package:check_box_saga/ui/custom_checkbox.dart';
 import 'package:flutter/material.dart';
-import 'package:get_thumbnail_video/index.dart';
-import 'package:get_thumbnail_video/video_thumbnail.dart';
 
+import 'custom_ascii_grid_painter.dart';
 import 'custom_check_box_two.dart';
+import 'custom_half_tone_grid_painter.dart';
+import 'custon_color_grid_paint.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -18,10 +18,12 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  ValueNotifier<int> frameCounts = ValueNotifier(0);
+  BrightnessMatrix _brightnessMatrix = [];
+  List<BrightnessMatrix> _allMatrices = [];
+
   bool loading = true;
-  final _size = 14.0; // Size of each checkbox
-  List<List<int>> _brightnessMatrix = []; // Current matrix to display
-  List<List<List<int>>> _allMatrices = []; // Store all matrices
+  final _size = 8.0;
   int _currentFrameIndex = 0;
   Timer? _timer;
 
@@ -36,14 +38,16 @@ class _HomePageState extends State<HomePage> {
 
     double wFactor, hFactor;
 
+    double factor = 1;
+
     if (isTablet && isLandscape) {
-      wFactor = 0.95;
-      hFactor = (availableW / availableH > 1.5) ? 0.5 : 0.95;
+      wFactor = factor;
+      hFactor = (availableW / availableH > 1.5) ? 0.5 : factor;
     } else if (isTablet) {
-      wFactor = hFactor = 0.95;
+      wFactor = hFactor = factor;
     } else if (isLandscape) {
-      wFactor = 0.95;
-      hFactor = 0.95;
+      wFactor = factor;
+      hFactor = factor;
     } else {
       wFactor = hFactor = 1.0;
     }
@@ -54,85 +58,16 @@ class _HomePageState extends State<HomePage> {
         ((availableH * hFactor) ~/ _size).clamp(10, double.infinity).toInt();
 
     loading = false;
-    _brightnessMatrix = List.generate(gridColumn, (_) {
-      return List.generate(gridRow, (i) => i % 2 == 0 ? 255 : 0);
-    });
-
     setState(() {});
   }
 
-  Future<List<Uint8List>> _extractFrames(String video, int numFrames) async {
-    List<Uint8List> frameFiles = [];
-
-    try {
-      for (int i = 0; i < numFrames; i++) {
-        int timeMs = (i * 1000 / 30).round();
-
-        final start = DateTime.now();
-        final thumbnailData = await VideoThumbnail.thumbnailData(
-          video: video,
-          imageFormat: ImageFormat.PNG,
-          maxWidth: (gridRow * 0.85).toInt(),
-          maxHeight: (gridColumn * 0.85).toInt(),
-          timeMs: timeMs,
-          quality: 30,
-        );
-
-        frameFiles.add(thumbnailData);
-        final extractTime = DateTime.now().difference(start).inMilliseconds;
-        debugPrint(
-            'Extracted frame ${i + 1} in ${extractTime}ms | time ${timeMs}ms');
-      }
-
-      debugPrint('Extracted ${frameFiles.length} frames');
-    } catch (e) {
-      debugPrint('Error extracting video frames: $e');
-    }
-    return frameFiles;
-  }
-
-  // Future<void> _processFrameList(List<Uint8List> frameFiles) async {
-  //   debugPrint("Starting to process ${frameFiles.length} frames");
-  //
-  //   try {
-  //     for (int i = 0; i < frameFiles.length; i++) {
-  //       final start = DateTime.now();
-  //       await _processImageByte(frameFiles[i]);
-  //       final processTime = DateTime.now().difference(start).inMilliseconds;
-  //       debugPrint('Frame ${i + 1} processing time: $processTime ms');
-  //       await Future.delayed(const Duration(milliseconds: 1));
-  //     }
-  //     debugPrint('All frames processed');
-  //   } catch (e) {
-  //     debugPrint('Error processing frame list: $e');
-  //   } finally {}
-  // }
-
-  Future<List<List<List<int>>>> _processAllFrames(
-    List<Uint8List> frames,
-  ) async {
-    List<List<List<int>>> matrices = [];
-    for (var frame in frames) {
-      final matrix = await ImageProcessor().getBrightnessMatrixByte(
-        frame,
-        maxWidth: (gridRow * 0.85).toInt(),
-        maxHeight: (gridColumn * 0.85).toInt(),
-      );
-      matrices.add(matrix);
-    }
-    return matrices;
-  }
-
-  void _startAnimation(List<List<List<int>>> matrices) {
+  void _startAnimation() {
     _currentFrameIndex = 0;
     _timer?.cancel();
 
     _timer = Timer.periodic(Duration(milliseconds: 30), (timer) {
-      // 30fps
-      if (_currentFrameIndex < matrices.length) {
-        setState(() {
-          _brightnessMatrix = matrices[_currentFrameIndex];
-        });
+      if (_currentFrameIndex < _allMatrices.length) {
+        setState(() => _brightnessMatrix = _allMatrices[_currentFrameIndex]);
         _currentFrameIndex++;
       } else {
         timer.cancel();
@@ -140,36 +75,33 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
+  final int totalFrames = 200 * 3;
   Future<void> _onTap() async {
     debugPrint("Got Tapped");
     final result = await FilePicker().pickVideo();
     debugPrint("Called await FilePicker().pickImage");
     if (result == null) return;
 
-    final int totalFrames = 200 * 2;
-    final frameFiles = await _extractFrames(result.path, totalFrames);
-    final matrices = await _processAllFrames(frameFiles);
+    frameCounts.value = 0;
+    _allMatrices.clear();
+    _brightnessMatrix.clear();
+
+    setState(() => loading = true);
+    final frameFiles = await ImageProcessor.extractFrames(
+      result.path,
+      totalFrames,
+      Size(gridRow.toDouble(), gridColumn.toDouble()),
+      (val) => frameCounts.value += val,
+    );
+
+    setState(() => loading = false);
+
+    final matrices = await ImageProcessor.processFrames(
+      frameFiles,
+      Size(gridRow.toDouble(), gridColumn.toDouble()),
+    );
     _allMatrices = matrices;
-    _startAnimation(matrices);
-    // final frameFiles = await _extractFrames(result.path, _totalFrames);
-    // await _processFrameList(frameFiles);
-  }
-
-  // Future<void> _processImageByte(Uint8List image) async {
-  //   final matrixList = await ImageProcessor().getBrightnessMatrixByte(
-  //     image,
-  //     maxWidth: (gridW * 0.85).toInt(),
-  //     maxHeight: (gridH * 0.85).toInt(),
-  //   );
-  //   _brightnessMatrix = matrixList;
-  //   setState(() {});
-  // }
-
-  @override
-  void didUpdateWidget(covariant HomePage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // debugPrint("didUpdateWidget");
-    // _processFrameList(_frameFiles);
+    _startAnimation();
   }
 
   @override
@@ -179,11 +111,6 @@ class _HomePageState extends State<HomePage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _initSize();
     });
-  }
-
-  @override
-  void dispose() {
-    super.dispose();
   }
 
   @override
@@ -206,18 +133,40 @@ class _HomePageState extends State<HomePage> {
       body: Padding(
         padding: EdgeInsets.symmetric(horizontal: 0),
         child: loading
-            ? Center(child: CircularProgressIndicator())
+            ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                ValueListenableBuilder(
+                  valueListenable: frameCounts,
+                  builder: (_, value, __) => Text(
+                    'Processed $value / $totalFrames',
+                  ),
+                ),
+                Center(child: CircularProgressIndicator()),
+              ])
             : Center(
                 child: CustomPaint(
                   size: Size(gridRow * _size, gridColumn * _size),
-                  painter: CheckboxGridPainter(
+                  painter: ColorGridPainter(
+                    // painter: AsciiGridPainter(
+                    // painter: CheckboxGridPainter(
+                    // painter: HalftoneGridPainter(
                     brightnessMatrix: _brightnessMatrix,
                     cellSize: _size,
-                    row: gridRow,
-                    column: gridColumn,
+                    // row: gridRow,
+                    // column: gridColumn,
                   ),
                 ),
               ),
+        // : Center(
+        //     child: CustomPaint(
+        //       size: Size(gridRow * _size, gridColumn * _size),
+        //       painter: CheckboxGridPainter(
+        //         brightnessMatrix: _brightnessMatrix,
+        //         cellSize: _size,
+        //         row: gridRow,
+        //         column: gridColumn,
+        //       ),
+        //     ),
+        //   ),
         // : Column(
         //     mainAxisAlignment: MainAxisAlignment.center,
         //     children: List.generate(gridColumn, (column) {
